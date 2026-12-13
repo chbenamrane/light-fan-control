@@ -1,0 +1,10 @@
+node_modules/
+dist/
+# Third-party binaries (not MIT, see THIRD_PARTY_NOTICES.md)
+vendor/
+# Local files
+.env
+.env.*
+*.log
+elev.*
+shots/

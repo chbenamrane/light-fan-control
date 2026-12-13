@@ -1,0 +1,52 @@
+{
+  "name": "light-control",
+  "productName": "Light Control",
+  "version": "1.0.7",
+  "description": "Contrôle des ventilateurs et des LED RGB avec courbes de température",
+  "main": "main.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "electron .",
+    "start:mock": "electron . --mock",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.lightcontrol.app",
+    "productName": "Light Control",
+    "win": {
+      "target": "nsis",
+      "requestedExecutionLevel": "requireAdministrator",
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**",
+      "src/**",
+      "assets/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "helper",
+        "to": "helper"
+      },
+      {
+        "from": "vendor",
+        "to": "vendor"
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "openrgb-sdk": "^0.6.0"
+  }
+}

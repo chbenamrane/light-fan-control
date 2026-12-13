@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light Control</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="titlebar"><span class="brand-mini">Light Control</span></div>
+<div class="shell">
+  <nav class="side" id="nav">
+    <div class="logo"><span class="logo-dot"></span><b>Light</b>Control</div>
+    <a data-page="dash" class="active"><i>◉</i>Tableau de bord</a>
+    <a data-page="modes"><i>◐</i>Modes</a>
+    <a data-page="fans"><i>✱</i>Ventilateurs</a>
+    <a data-page="curves"><i>∿</i>Courbes</a>
+    <a data-page="leds"><i>✦</i>LED</a>
+    <a data-page="rules"><i>⚑</i>Règles</a>
+    <a data-page="hw"><i>▤</i>Matériel</a>
+    <a data-page="settings"><i>⚙</i>Réglages</a>
+    <div class="side-foot">
+      <div id="modeBadge" class="badge"></div>
+      <button id="allAuto" class="btn ghost small" title="Rend le contrôle des ventilateurs à la carte mère">Tout en automatique</button>
+    </div>
+  </nav>
+  <main id="main"></main>
+</div>
+<div id="toasts"></div>
+<div id="modal" class="modal hidden"><div class="modal-card" id="modalCard"></div></div>
+<script src="app.js"></script>
+</body>
+</html>
