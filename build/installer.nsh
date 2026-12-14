@@ -16,7 +16,7 @@
         SetRebootFlag true
       ${Else}
         DetailPrint "Échec de l'installation de PawnIO (code $1)."
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Le pilote PawnIO n'a pas pu être installé (code $1).$\r$\nSans lui, la température du CPU et les ventilateurs de la carte mère ne seront pas détectés.$\r$\nInstallez-le depuis https://pawnio.eu puis relancez Light Control." /SD IDOK
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Le pilote PawnIO n'a pas pu être installé (code $1).$\r$\nSans lui, la température du CPU et les ventilateurs de la carte mère ne seront pas détectés.$\r$\nInstallez-le depuis https://pawnio.eu puis relancez Light/Fan Control." /SD IDOK
       ${EndIf}
     ${EndIf}
   ${Else}

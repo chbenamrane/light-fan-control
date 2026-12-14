@@ -1,6 +1,6 @@
 {
-  "name": "light-control",
-  "productName": "Light Control",
+  "name": "light-fan-control",
+  "productName": "Light-Fan Control",
   "version": "1.0.7",
   "description": "Contrôle des ventilateurs et des LED RGB avec courbes de température",
   "main": "main.js",
@@ -12,7 +12,7 @@
   },
   "build": {
     "appId": "com.lightcontrol.app",
-    "productName": "Light Control",
+    "productName": "Light-Fan Control",
     "win": {
       "target": "nsis",
       "requestedExecutionLevel": "requireAdministrator",

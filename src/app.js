@@ -1,5 +1,5 @@
 'use strict';
-/* Light Control – interface (aucune dépendance) */
+/* Light/Fan Control – interface (aucune dépendance) */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -166,7 +166,7 @@ pages.fans = {
       $('#fanGrid').innerHTML = list.length ? list.map((f) => `<div class="card fan fcard ${S.sel.has(f.id) ? 'sel' : ''}" data-id="${esc(f.id)}" style="cursor:${f.controllable ? 'pointer' : 'default'}">
         <div class="row between"><div class="name">${f.controllable ? `<input type="checkbox" ${S.sel.has(f.id) ? 'checked' : ''} tabindex="-1" style="pointer-events:none">` : ''}${esc(f.name)}</div><span class="mode ${modeOf(f)}" data-k="mode">${modeLabel(f)}</span></div>
         ${f.controllable && f.isGpu ? `<div class="muted small">${esc(f.hw)}${f.backend === 'ADLX' ? ` · Minimum pilote ${f.min} %` : ''}</div>` : ''}
-        <div class="row between"><div class="rpm mono" data-k="rpm">${f.rpm != null ? fmt(f.rpm) : '—'}<small> tr/min</small></div><button class="btn small ghost fhide" title="Masquer partout dans Light Control ; rétablir dans Réglages">Masquer</button></div>
+        <div class="row between"><div class="rpm mono" data-k="rpm">${f.rpm != null ? fmt(f.rpm) : '—'}<small> tr/min</small></div><button class="btn small ghost fhide" title="Masquer partout dans Light/Fan Control ; rétablir dans Réglages">Masquer</button></div>
         ${f.controllable ? `<div class="row"><input type="range" class="fsl" min="0" max="100" value="${f.pct ?? 0}"><b class="mono fp" style="width:46px;text-align:right">${fmt(f.pct)} %</b></div>
         <div class="row between"><label class="row small muted" title="${f.isGpu ? 'Le pilote peut maintenir les ventilateurs actifs selon la température.' : 'Sans cette option, la vitesse reste à 20 % minimum.'}"><input type="checkbox" class="fstop" ${S.cfg.fans[f.id]?.allowStop && f.canStop !== false ? 'checked' : ''} ${f.canStop === false ? 'disabled' : ''}>Autoriser 0 %</label><span class="row"><button class="btn small ghost fid" title="Passe ce ventilateur à 100 % pendant 8 s pour le repérer">Identifier</button><button class="btn small ghost fren">✎</button><button class="btn small ghost fauto">Auto</button></span></div>` : `<div class="muted small">${esc(f.hw)} · pas de contrôle disponible</div>`}</div>`).join('')
         : '<div class="card empty" style="grid-column:1/-1">Aucun ventilateur visible.<br>Rétablissez les ventilateurs masqués dans Réglages.</div>';
@@ -572,9 +572,9 @@ pages.settings = {
       <div class="row between"><div><b>Fermer = réduire dans la zone de notification</b><div class="muted small">La croix masque la fenêtre ; les courbes et règles continuent de s'appliquer. Quittez via le menu de l'icône.</div></div>${sw('sTray', s.closeToTray)}</div>
       <div class="row between"><div><b>Notifications</b><div class="muted small">Notifications Windows et messages temporaires. Le journal et les alertes de sécurité restent consultables dans le tableau de bord.</div></div>${sw('sNotifications', s.notificationsEnabled)}</div>
       <div class="row between"><div><b>Sécurité thermique</b><div class="muted small">Si le CPU ou le GPU atteint cette température, tous les ventilateurs passent à 100 % quoi qu'il arrive.</div></div><div class="row">${sw('sSaf', s.safetyEnabled)}<input type="number" id="sSafT" min="60" max="105" value="${s.safetyTemp}"> °C</div></div>
-      <div class="row"><button class="btn danger" id="sQuit">Quitter Light Control</button><span class="muted small">À la fermeture, les ventilateurs reviennent au contrôle automatique de la carte mère.</span></div></div>
-      <h2>Visibilité des ventilateurs</h2><div class="sub">Masquez un ventilateur partout dans Light Control ou rétablissez-le ici. Son fonctionnement et la sécurité thermique sont conservés.</div><div class="card" id="fanVisibility" style="max-width:720px"></div>
-      <div class="muted small" style="margin-top:16px">Light Control ${esc(S.version)} · capteurs : LibreHardwareMonitor (MPL-2.0) · LED : OpenRGB (GPL-2.0)</div>`;
+      <div class="row"><button class="btn danger" id="sQuit">Quitter Light/Fan Control</button><span class="muted small">À la fermeture, les ventilateurs reviennent au contrôle automatique de la carte mère.</span></div></div>
+      <h2>Visibilité des ventilateurs</h2><div class="sub">Masquez un ventilateur partout dans Light/Fan Control ou rétablissez-le ici. Son fonctionnement et la sécurité thermique sont conservés.</div><div class="card" id="fanVisibility" style="max-width:720px"></div>
+      <div class="muted small" style="margin-top:16px">Light/Fan Control ${esc(S.version)} · capteurs : LibreHardwareMonitor (MPL-2.0) · LED : OpenRGB (GPL-2.0)</div>`;
     $('#sAuto').onchange = async (e) => { S.autostart = await api.invoke('autostart:set', e.target.checked); toast(S.autostart ? 'Démarrage automatique activé' : 'Démarrage automatique désactivé'); e.target.checked = S.autostart; };
     const set = (k, v) => saveCfg({ settings: { [k]: v } });
     $('#sMin').onchange = (e) => set('startMinimized', e.target.checked); $('#sTray').onchange = (e) => set('closeToTray', e.target.checked);

@@ -5,6 +5,7 @@ const { Hardware } = require('./lib/hardware');
 const { Rgb, calibration } = require('./lib/rgb');
 const { Store } = require('./lib/store');
 const { Engine } = require('./lib/engine');
+const { migrateConfig } = require('./lib/migrate');
 const { copy, captureFans: snapshotFans, initializeModes, saveActiveMode, restoreMode, recordLed, applyLed } = require('./lib/modes');
 
 const MOCK = process.argv.includes('--mock') || process.env.LC_MOCK === '1';
@@ -47,7 +48,7 @@ function send(ch, ...a) { if (win && !win.isDestroyed()) win.webContents.send(ch
 function createWindow() {
   win = new BrowserWindow({
     width: 1180, height: 780, minWidth: 980, minHeight: 640, show: false,
-    backgroundColor: '#0b0e14', title: 'Light Control', autoHideMenuBar: true,
+    backgroundColor: '#0b0e14', title: 'Light/Fan Control', autoHideMenuBar: true,
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#0b0e14', symbolColor: '#aab4c5', height: 38 },
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false },
@@ -98,9 +99,9 @@ async function runShots(dir) {
 function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
   tray = new Tray(img);
-  tray.setToolTip('Light Control');
+  tray.setToolTip('Light/Fan Control');
   rebuildTray = () => tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Ouvrir Light Control', click: showWin },
+    { label: 'Ouvrir Light/Fan Control', click: showWin },
     { type: 'separator' },
     ...modeMenuItems(),
     { label: 'Tous les ventilateurs en automatique', click: () => enqueueChange(() => setFans(allFanIds(), { mode: 'auto' })) },
@@ -135,7 +136,7 @@ async function applyMode(id) {
   await applyLed(rgb, m.led);
   send('rgb', rgb.list());
   pushEvent({ type: 'info', msg: `Mode « ${m.name} » activé` });
-  if (cfg.settings.notificationsEnabled && Notification.isSupported()) new Notification({ title: 'Light Control', body: `Mode « ${m.name} » activé`, silent: true }).show();
+  if (cfg.settings.notificationsEnabled && Notification.isSupported()) new Notification({ title: 'Light/Fan Control', body: `Mode « ${m.name} » activé`, silent: true }).show();
 }
 
 function registerShortcuts() {
@@ -293,7 +294,10 @@ function registerIpc() {
 app.on('second-instance', showWin);
 
 app.whenReady().then(async () => {
+  const migrated = migrateConfig(app.getPath('appData'), app.getPath('userData'));
   store = new Store(app.getPath('userData'));
+  // La tâche de démarrage vise l'ancien exécutable : la recréer après le changement de nom.
+  if (app.isPackaged && migrated?.settings?.autostart) setAutostart(true);
   initializeModes(store.get());
   hw = new Hardware({ resourcesDir, mock: MOCK });
   rgb = new Rgb({ resourcesDir, mock: MOCK, getCalibration: () => store.get().ledCalibration });
@@ -309,7 +313,7 @@ app.whenReady().then(async () => {
     try { engine.tick(snap); } catch (e) { console.error('engine', e); }
     diag(snap);
     send('snapshot', { ...snap, engine: { rules: engine.status.rules, targets: engine.status.targets, safety: engine.safety } });
-    if (++n % 3 === 0 && tray) tray.setToolTip(`Light Control\nCPU ${snap.cpu.temp != null ? Math.round(snap.cpu.temp) + ' °C' : '—'}  ·  GPU ${snap.gpu.temp != null ? Math.round(snap.gpu.temp) + ' °C' : '—'}`);
+    if (++n % 3 === 0 && tray) tray.setToolTip(`Light/Fan Control\nCPU ${snap.cpu.temp != null ? Math.round(snap.cpu.temp) + ' °C' : '—'}  ·  GPU ${snap.gpu.temp != null ? Math.round(snap.gpu.temp) + ' °C' : '—'}`);
   });
   hw.on('hello', (m) => { if (m.mock) pushEvent({ type: 'warn', msg: `Mode simulation : ${hw.mockReason || ''}` }); });
   hw.on('warning', (message) => pushEvent({ type: 'warn', msg: message }));

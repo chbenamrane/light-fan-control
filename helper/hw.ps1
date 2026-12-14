@@ -122,7 +122,7 @@ try {
 $first = Snapshot
 Out-Json @{ t = 'hello'; hardware = $first.hw; admin = $true }
 if (-not (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\PawnIO')) {
-  Out-Json @{ t = 'warn'; message = "Pilote PawnIO absent : temperature CPU et ventilateurs carte mere indisponibles. Reinstallez Light Control ou installez PawnIO depuis https://pawnio.eu" }
+  Out-Json @{ t = 'warn'; message = "Pilote PawnIO absent : temperature CPU et ventilateurs carte mere indisponibles. Reinstallez Light/Fan Control ou installez PawnIO depuis https://pawnio.eu" }
 }
 Out-Json @{ t = 'snap'; ts = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(); s = $first.rows }
 

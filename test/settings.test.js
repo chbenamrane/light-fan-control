@@ -10,7 +10,7 @@ const { Engine } = require('../lib/engine');
 const { initializeModes } = require('../lib/modes');
 
 function setup(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'light-control-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'light-fan-control-test-'));
   const store = new Store(dir);
   t.after(() => { store.flush(); fs.rmSync(dir, { recursive: true, force: true }); });
   const handlers = new Map(), calls = [], notifications = [];
