@@ -9,7 +9,7 @@ this repository; they are downloaded separately into `vendor/` (see the README).
 | Component | License |
 | --- | --- |
 | [openrgb-sdk](https://github.com/mola19/openrgb-sdk) | MIT |
-| bufferpack (dependency of openrgb-sdk) | see the LICENSE file in the package |
+| bufferpack (dependency of openrgb-sdk) | BSD |
 | [Electron](https://github.com/electron/electron) (bundles Chromium and Node.js) | MIT, plus the licenses shipped in `LICENSES.chromium.html` |
 | [electron-builder](https://github.com/electron-userland/electron-builder) (build only) | MIT |
 
