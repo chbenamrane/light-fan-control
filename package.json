@@ -3,6 +3,16 @@
   "productName": "Light-Fan Control",
   "version": "1.0.7",
   "description": "Contrôle des ventilateurs et des LED RGB avec courbes de température",
+  "license": "MIT",
+  "author": "Chams eddine BENAMRANE",
+  "homepage": "https://github.com/chbenamrane/light-fan-control#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chbenamrane/light-fan-control.git"
+  },
+  "bugs": {
+    "url": "https://github.com/chbenamrane/light-fan-control/issues"
+  },
   "main": "main.js",
   "scripts": {
     "test": "node --test",
@@ -29,7 +39,9 @@
       "lib/**",
       "src/**",
       "assets/**",
-      "package.json"
+      "package.json",
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md"
     ],
     "extraResources": [
       {
