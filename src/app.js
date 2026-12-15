@@ -77,7 +77,7 @@ function fanCardMini(f) {
 }
 pages.dash = {
   render() {
-    $('#main').innerHTML = `<h1>Tableau de bord</h1><div class="sub">Températures et ventilateurs en direct</div><div class="row wrap" id="modeBar" style="margin-bottom:14px"></div><div id="alerts"></div>
+    $('#main').innerHTML = `<h1>Tableau de bord</h1><div class="sub">Températures et ventilateurs en direct</div><div class="row wrap" id="modeBar" style="margin-bottom:8px"></div><div class="row wrap" id="profBar" style="margin-bottom:14px"></div><div id="alerts"></div>
       <div class="grid g2">${ring('cpuCard', 'Processeur', '🧠')}${ring('gpuCard', 'Carte graphique', '🎮')}</div>
       <h2>Ventilateurs</h2><div class="grid g4" id="dashFans"></div>
       <h2>Journal</h2><div class="card" id="log"></div>`;
@@ -85,6 +85,7 @@ pages.dash = {
   update() {
     const s = S.snap; if (!s || S.page !== 'dash') return;
     $('#modeBar').innerHTML = S.cfg.modes.length ? '<span class="muted small">Mode :</span>' + S.cfg.modes.map((m) => `<span class="chip ${S.cfg.activeMode === m.id ? 'on' : ''}" data-mode="${esc(m.id)}">${esc(m.name)}${m.shortcut ? ` <span class="kbd">${esc(m.shortcut)}</span>` : ''}</span>`).join('') : '<span class="muted small">Aucun mode : créez-en dans l\'onglet Modes (Travail, Gaming, Veille…).</span>';
+    $('#profBar').innerHTML = profileBarHtml();
     updRing('#cpuCard', s.cpu, S.hist.cpu); updRing('#gpuCard', s.gpu, S.hist.gpu);
     $('#dashFans').innerHTML = fans().length ? fans().map(fanCardMini).join('') : '<div class="card empty" style="grid-column:1/-1">Aucun ventilateur visible. Les ventilateurs masqués peuvent être rétablis dans Réglages.</div>';
     $('#alerts').innerHTML = (s.engine?.safety ? '<div class="banner hot">🔥 Sécurité thermique active : tous les ventilateurs sont forcés à 100 %.</div>' : '') +
@@ -93,7 +94,7 @@ pages.dash = {
   },
 };
 
-$('#main').addEventListener('click', (e) => { const c = e.target.closest('[data-mode]'); if (c && c.classList.contains('chip')) api.invoke('mode:apply', { id: c.dataset.mode }); });
+$('#main').addEventListener('click', (e) => { const pc = e.target.closest('[data-profile]'); if (pc && pc.classList.contains('chip')) api.invoke('profile:apply', { id: pc.dataset.profile }); const c = e.target.closest('[data-mode]'); if (c && c.classList.contains('chip')) api.invoke('mode:apply', { id: c.dataset.mode }); });
 
 /* ---------- Ventilateurs ---------- */
 let fanSig = '';
@@ -299,6 +300,24 @@ function ledTargets() {
     return ids.length ? [{ deviceId: d.deviceId, deviceKey: d.key, ledIds: ids.length === d.leds.length ? undefined : ids }] : [];
   });
 }
+function profileBarHtml() {
+  return '<span class="muted small">Profil lighting :</span>' + (S.cfg.ledProfiles || []).map((p) => `<span class="chip ${S.cfg.activeLedProfile === p.id ? 'on' : ''}" data-profile="${esc(p.id)}">${esc(p.name)}${p.shortcut ? ` <span class="kbd">${esc(p.shortcut)}</span>` : ''}</span>`).join('');
+}
+function editProfile(p) {
+  const modal = $('#modal'), card = $('#modalCard');
+  card.innerHTML = `<h3>Profil lighting</h3>
+    <div class="field"><label>Nom</label><input type="text" id="pName" value="${esc(p.name)}" maxlength="30"></div>
+    <div class="field" style="margin-top:12px"><label>Raccourci clavier global (cliquez puis appuyez sur la combinaison ; Échap pour effacer)</label><input type="text" id="pKey" readonly value="${esc(p.shortcut || '')}" placeholder="Ex. Ctrl+Alt+F1" style="cursor:pointer"></div>
+    <div class="row" style="margin-top:20px;justify-content:flex-end"><button class="btn" id="pNo">Annuler</button><button class="btn primary" id="pOk">Enregistrer</button></div>`;
+  modal.classList.remove('hidden'); $('#pName').focus();
+  $('#pKey').onkeydown = (e) => { e.preventDefault(); if (['Escape', 'Backspace', 'Delete'].includes(e.key)) { e.target.value = ''; return; } const sc = shortcutFromEvent(e); if (sc === false) toast('Ajoutez Ctrl, Alt ou Maj à la touche'); else if (sc) e.target.value = sc; };
+  $('#pNo').onclick = () => modal.classList.add('hidden');
+  $('#pOk').onclick = async () => {
+    const r = await api.invoke('profile:save', { id: p.id, name: $('#pName').value.trim() || p.name, shortcut: $('#pKey').value });
+    if (r.failed.length) toast('Raccourci indisponible (déjà utilisé par Windows ou une autre application) : ' + r.failed.join(', '));
+    modal.classList.add('hidden');
+  };
+}
 pages.leds = {
   render() {
     const st = S.rgb.status; const col = S.cfg.led.color;
@@ -306,6 +325,7 @@ pages.leds = {
     const savedEffect = S.cfg.led.devices?.[selected?.deviceKey || selected?.deviceId];
     S.led.mode = savedEffect?.mode || ''; S.led.speed = savedEffect?.speed ?? 0.5;
     $('#main').innerHTML = `<h1>Éclairage LED</h1><div class="sub">Cliquez sur une LED pour la sélectionner seule, ou cochez un périphérique pour les sélectionner toutes.</div>
+      <div class="row wrap" id="profileBar" style="margin-bottom:14px">${profileBarHtml()}<button class="btn small ghost" id="profileEdit" title="Renommer le profil actif et lui associer un raccourci">✎ Profil</button></div>
       <div id="ledStatus" role="status" class="banner warn ${st.ok === false ? '' : 'hidden'}">${st.ok === false ? esc(st.message) : ''}</div>
       <div class="bulk" id="ledBar"><span class="badge" id="ledCount">0 LED</span>
         <input type="color" id="ledColor" value="${rgb2hex(col)}"><div class="swatches">${SWATCHES.map((s) => `<div class="sw" style="background:${s}" data-c="${s}"></div>`).join('')}</div>
@@ -323,6 +343,7 @@ pages.leds = {
       S.led.mode = ''; $('#ledMode').value = '';
       void sendLed('rgb:color', { targets, color: hex2rgb($('#ledColor').value), brightness: $('#ledBri').value / 100 });
     };
+    $('#profileEdit').onclick = () => editProfile(S.cfg.ledProfiles.find((p) => p.id === S.cfg.activeLedProfile));
     $('#ledColor').onchange = apply;
     $('#ledBri').oninput = (e) => paintRange(e.target);
     $('#ledBri').onchange = apply;
@@ -604,7 +625,7 @@ function badge() {
     for (const k of ['cpu', 'gpu']) if (snap[k].temp != null) { S.hist[k].push(snap[k].temp); if (S.hist[k].length > 120) S.hist[k].shift(); }
     badge(); pages[S.page].update?.();
   });
-  api.on('config', (cfg) => { const switched = S.cfg.activeMode !== cfg.activeMode; S.cfg = cfg; if (!cfg.settings.notificationsEnabled) $('#toasts').innerHTML = ''; if (switched && ['curves', 'leds'].includes(S.page)) pages[S.page].render(); pages[S.page].update?.(); });
+  api.on('config', (cfg) => { const switched = S.cfg.activeMode !== cfg.activeMode || S.cfg.activeLedProfile !== cfg.activeLedProfile; S.cfg = cfg; if (!cfg.settings.notificationsEnabled) $('#toasts').innerHTML = ''; if (switched && ['curves', 'leds'].includes(S.page)) pages[S.page].render(); else if (S.page === 'leds') $('#profileBar').firstChild && ($('#profileBar').innerHTML = profileBarHtml() + '<button class="btn small ghost" id="profileEdit" title="Renommer le profil actif et lui associer un raccourci">✎ Profil</button>', $('#profileEdit').onclick = () => editProfile(S.cfg.ledProfiles.find((p) => p.id === S.cfg.activeLedProfile))); pages[S.page].update?.(); });
   api.on('rgb', (r) => {
     const statusChanged = S.rgb.status.ok !== r.status.ok;
     S.rgb = r;

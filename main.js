@@ -6,7 +6,7 @@ const { Rgb, calibration } = require('./lib/rgb');
 const { Store } = require('./lib/store');
 const { Engine } = require('./lib/engine');
 const { migrateConfig } = require('./lib/migrate');
-const { copy, captureFans: snapshotFans, initializeModes, saveActiveMode, restoreMode, recordLed, applyLed } = require('./lib/modes');
+const { copy, captureFans: snapshotFans, initializeModes, saveActiveMode, restoreMode, recordLed, applyLed, ensureProfiles, syncProfile, selectProfile, modeLed } = require('./lib/modes');
 
 const MOCK = process.argv.includes('--mock') || process.env.LC_MOCK === '1';
 const HIDDEN = process.argv.includes('--hidden');
@@ -104,6 +104,7 @@ function createTray() {
     { label: 'Ouvrir Light/Fan Control', click: showWin },
     { type: 'separator' },
     ...modeMenuItems(),
+    ...profileMenuItems(),
     { label: 'Tous les ventilateurs en automatique', click: () => enqueueChange(() => setFans(allFanIds(), { mode: 'auto' })) },
     { label: 'Éteindre toutes les LED', click: () => enqueueChange(() => changeLed({ kind: 'off' })) },
     { type: 'separator' },
@@ -117,6 +118,18 @@ function modeMenuItems() {
   const cfg = store.get(); if (!cfg.modes.length) return [];
   return [{ label: 'Modes', enabled: false }, ...cfg.modes.map((m) => ({ label: m.name + (m.shortcut ? `   (${m.shortcut})` : ''), type: 'radio', checked: cfg.activeMode === m.id, click: () => enqueueChange(() => applyMode(m.id)) })), { type: 'separator' }];
 }
+function profileMenuItems() {
+  const cfg = store.get(); ensureProfiles(cfg);
+  return [{ label: 'Profils lighting', enabled: false }, ...cfg.ledProfiles.map((p) => ({ label: p.name + (p.shortcut ? `   (${p.shortcut})` : ''), type: 'radio', checked: cfg.activeLedProfile === p.id, click: () => enqueueChange(() => applyLedProfile(p.id)) })), { type: 'separator' }];
+}
+async function applyLedProfile(id) {
+  const cfg = store.get();
+  const p = selectProfile(cfg, id); if (!p) return;
+  store.save(); send('config', cfg); rebuildTray();
+  await applyLed(rgb, cfg.led);
+  send('rgb', rgb.list());
+  pushEvent({ type: 'info', msg: `Profil lighting « ${p.name} » activé` });
+}
 function captureFans() {
   return snapshotFans(store.get(), hw.state.fans);
 }
@@ -124,7 +137,7 @@ function captureRules() { const o = {}; for (const r of store.get().rules) o[r.i
 
 async function applyMode(id) {
   const cfg = store.get(); const m = cfg.modes.find((x) => x.id === id); if (!m) return;
-  initializeModes(cfg);
+  initializeModes(cfg); ensureProfiles(cfg);
   restoreMode(cfg, m);
   for (const [fid, fc] of Object.entries(cfg.fans)) {
     if (!hw.state.fans.some((f) => f.id === fid && f.controllable)) continue;
@@ -133,7 +146,7 @@ async function applyMode(id) {
   }
   cfg.activeMode = id; store.save(); engine.invalidate();
   send('config', cfg); rebuildTray();
-  await applyLed(rgb, m.led);
+  await applyLed(rgb, modeLed(cfg, m));
   send('rgb', rgb.list());
   pushEvent({ type: 'info', msg: `Mode « ${m.name} » activé` });
   if (cfg.settings.notificationsEnabled && Notification.isSupported()) new Notification({ title: 'Light/Fan Control', body: `Mode « ${m.name} » activé`, silent: true }).show();
@@ -144,6 +157,11 @@ function registerShortcuts() {
   for (const m of store.get().modes) {
     if (!m.shortcut) continue;
     try { if (!globalShortcut.register(m.shortcut, () => enqueueChange(() => applyMode(m.id)))) failed.push(m.name); } catch { failed.push(m.name); }
+  }
+  ensureProfiles(store.get());
+  for (const p of store.get().ledProfiles) {
+    if (!p.shortcut) continue;
+    try { if (!globalShortcut.register(p.shortcut, () => enqueueChange(() => applyLedProfile(p.id)))) failed.push(p.name); } catch { failed.push(p.name); }
   }
   return failed;
 }
@@ -190,7 +208,7 @@ async function changeLed(action) {
   else result = await rgb.setColor(action.targets, action.color, action.brightness);
   const devices = result ? rgb.devices.filter((d) => result.applied.includes(d.deviceId)) : rgb.devices;
   if (devices.length) {
-    recordLed(cfg, devices, action);
+    recordLed(cfg, devices, action); syncProfile(cfg);
     saveActiveMode(cfg, hw.state.fans, ['led']); store.save(); send('config', cfg);
   }
   if (result?.errors.length) pushEvent({ type: 'warn', msg: result.errors.join(' · ') });
@@ -243,9 +261,18 @@ function registerIpc() {
     } else if (capture || !m.led || kind !== m.led.kind) {
       m.led = { kind, color: copy(cfg.led.color), brightness: cfg.led.brightness };
     }
+    ensureProfiles(cfg);
+    if (kind === 'custom') m.ledProfile = cfg.activeLedProfile; else delete m.ledProfile;
     if (capture) { m.fans = captureFans(); m.rules = captureRules(); m.curves = copy(cfg.curves); m.ruleDefinitions = copy(cfg.rules); }
     store.save(); const failed = registerShortcuts(); rebuildTray(); send('config', cfg);
     return { id: m.id, failed };
+  });
+  change('profile:apply', async (_e, { id }) => { await applyLedProfile(id); return true; });
+  change('profile:save', (_e, { id, name, shortcut }) => {
+    const cfg = store.get(); ensureProfiles(cfg); const p = cfg.ledProfiles.find((x) => x.id === id); if (!p) return { failed: [] };
+    p.name = String(name || p.name).slice(0, 30); p.shortcut = shortcut || '';
+    store.save(); const failed = registerShortcuts(); rebuildTray(); send('config', cfg);
+    return { failed };
   });
   ipcMain.handle('fan:identify', (_e, { id }) => { engine.ident.set(id, Date.now() + 8000); engine.invalidate(id); return true; });
   change('fan:meta', (_e, { id, label, allowStop, hidden }) => {
@@ -298,7 +325,7 @@ app.whenReady().then(async () => {
   store = new Store(app.getPath('userData'));
   // La tâche de démarrage vise l'ancien exécutable : la recréer après le changement de nom.
   if (app.isPackaged && migrated?.settings?.autostart) setAutostart(true);
-  initializeModes(store.get());
+  initializeModes(store.get()); ensureProfiles(store.get());
   hw = new Hardware({ resourcesDir, mock: MOCK });
   rgb = new Rgb({ resourcesDir, mock: MOCK, getCalibration: () => store.get().ledCalibration });
   engine = new Engine({ store, hardware: hw, rgb, onEvent: pushEvent });

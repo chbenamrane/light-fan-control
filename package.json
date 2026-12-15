@@ -1,7 +1,7 @@
 {
   "name": "light-fan-control",
   "productName": "Light-Fan Control",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Contrôle des ventilateurs et des LED RGB avec courbes de température",
   "license": "MIT",
   "author": "Chams eddine BENAMRANE",
