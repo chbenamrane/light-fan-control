@@ -171,3 +171,25 @@ test('un ancien mode ne récupère pas les ventilateurs et les effets LED du mod
   assert.equal(cfg.led.kind, 'off');
   assert.equal(cfg.led.devices, undefined);
 });
+
+test('3 profils de lighting : bascule et mémorisation par mode', async (t) => {
+  const { store, invoke, calls } = setup(t);
+  const a = await invoke('mode:save', { name: 'Travail', ledKind: 'custom' });
+  const b = await invoke('mode:save', { name: 'Gaming', ledKind: 'custom' });
+  assert.equal(store.get().ledProfiles.length, 3);
+  await invoke('mode:apply', { id: a.id });
+  await invoke('profile:save', { id: 'p2', name: 'Nuit', shortcut: 'Ctrl+Alt+F2' });
+  await invoke('profile:apply', { id: 'p2' });
+  await invoke('rgb:color', { targets: [{ deviceId: 0 }], color: { r: 255, g: 0, b: 0 }, brightness: 1 });
+  await invoke('mode:apply', { id: b.id });
+  await invoke('profile:apply', { id: 'p3' });
+  await invoke('rgb:color', { targets: [{ deviceId: 0 }], color: { r: 0, g: 255, b: 0 }, brightness: 1 });
+  calls.length = 0;
+  await invoke('mode:apply', { id: a.id });
+  assert.equal(store.get().activeLedProfile, 'p2');
+  assert.equal(store.get().led.color.r, 255);
+  assert.ok(calls.some((c) => c[0] === 'color'));
+  await invoke('mode:apply', { id: b.id });
+  assert.equal(store.get().activeLedProfile, 'p3');
+  assert.equal(store.get().led.color.g, 255);
+});
