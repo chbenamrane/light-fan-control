@@ -524,13 +524,43 @@ async function saveMode(p) {
   if (r.failed.length) toast('Raccourci indisponible (déjà utilisé par Windows ou une autre application) : ' + r.failed.join(', '));
   return r;
 }
+async function exportProfiles() {
+  const r = await api.invoke('profiles:export');
+  if (r.canceled) return;
+  toast(r.error || `${r.modes} mode(s) et ${r.ledProfiles} profil(s) lighting exportés`);
+}
+async function importProfiles() {
+  const r = await api.invoke('profiles:import:pick');
+  if (r.canceled) return;
+  if (r.error) return toast(r.error);
+  const { modes, ledProfiles, duplicates } = r.preview;
+  const list = (items, label) => items.length ? `<div class="muted small" style="margin-top:8px"><b>${label}</b> : ${items.map((x) => esc(x.name) + (x.duplicate ? ' <span class="pill">existe déjà</span>' : '')).join(', ')}</div>` : '';
+  const modal = $('#modal'), card = $('#modalCard');
+  card.innerHTML = `<h3>Importer des profils</h3>${list(modes, 'Modes')}${list(ledProfiles, 'Profils lighting')}
+    ${duplicates ? `<div class="field" style="margin-top:14px"><label>${duplicates} élément(s) existent déjà (même identifiant ou même nom). Que faire ?</label>
+      <select id="iStrategy"><option value="merge">Fusionner : compléter l'existant avec le contenu du fichier</option><option value="replace">Remplacer : écraser l'existant par le fichier</option></select></div>` : '<div class="muted small" style="margin-top:14px">Tout sera ajouté.</div>'}
+    <div class="row" style="margin-top:20px;justify-content:flex-end"><button class="btn" id="iNo">Annuler</button><button class="btn primary" id="iOk">Importer</button></div>`;
+  modal.classList.remove('hidden');
+  $('#iNo').onclick = () => modal.classList.add('hidden');
+  $('#iOk').onclick = async () => {
+    const res = await api.invoke('profiles:import:apply', { strategy: $('#iStrategy')?.value || 'merge' });
+    modal.classList.add('hidden');
+    if (res.error) return toast(res.error);
+    toast(`Import terminé : ${res.added} ajouté(s), ${res.updated} mis à jour`);
+    if (res.shortcutsCleared.length) toast('Raccourci retiré (déjà utilisé) : ' + res.shortcutsCleared.join(', '));
+    if (res.failed.length) toast('Raccourci indisponible (déjà utilisé par Windows ou une autre application) : ' + res.failed.join(', '));
+    pages.modes.update?.();
+  };
+}
 pages.modes = {
   render() {
     $('#main').innerHTML = `<div class="row between wrap"><div><h1>Modes</h1><div class="sub">Un mode mémorise la configuration des ventilateurs (manuel, courbe ou auto), l'état des règles et l'éclairage.<br>Basculez avec un raccourci clavier global, le tableau de bord ou le menu de l'icône dans la zone de notification.</div></div>
-      <div class="row">${S.cfg.modes.length ? '' : '<button class="btn" id="mStarter">Créer Travail / Gaming / Veille</button>'}<button class="btn primary" id="mNew">+ Nouveau mode</button></div></div>
+      <div class="row">${S.cfg.modes.length ? '' : '<button class="btn" id="mStarter">Créer Travail / Gaming / Veille</button>'}<button class="btn" id="mExport" title="Enregistre les modes et profils lighting dans un fichier JSON">Exporter</button><button class="btn" id="mImport" title="Charge des modes et profils lighting depuis un fichier JSON">Importer</button><button class="btn primary" id="mNew">+ Nouveau mode</button></div></div>
       <div class="grid g2" id="modeList"></div>
       <div class="card" style="margin-top:18px"><b>Sauvegarde automatique</b><ol class="muted small" style="margin:8px 0 0 18px;line-height:1.7"><li>Réglez les ventilateurs, courbes, règles et LED comme vous les voulez.</li><li>Cliquez sur « Nouveau mode » pour mémoriser ces réglages.</li><li>Activez un mode puis ajustez ses réglages : chaque modification est enregistrée automatiquement dans ce mode.</li></ol><div class="muted small">Les noms et le masquage des ventilateurs, les groupes et les réglages de l’application sont communs à tous les modes.</div></div>`;
     $('#mNew').onclick = () => this.edit(null);
+    $('#mExport').onclick = exportProfiles;
+    $('#mImport').onclick = importProfiles;
     const st = $('#mStarter'); if (st) st.onclick = async () => {
       for (const [name, sc, led] of [['Travail', 'Ctrl+Alt+1', 'keep'], ['Gaming', 'Ctrl+Alt+2', 'color'], ['Veille', 'Ctrl+Alt+3', 'off']]) await saveMode({ name, shortcut: sc, ledKind: led });
       toast('3 modes créés : activez-en un, ses modifications seront enregistrées automatiquement'); this.render(); this.update();

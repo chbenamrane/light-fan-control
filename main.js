@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, globalShortcut, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage, shell, globalShortcut, Notification, dialog } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const { Hardware } = require('./lib/hardware');
@@ -6,6 +7,7 @@ const { Rgb, calibration } = require('./lib/rgb');
 const { Store } = require('./lib/store');
 const { Engine } = require('./lib/engine');
 const { migrateConfig } = require('./lib/migrate');
+const profileIo = require('./lib/profile-io');
 const { copy, captureFans: snapshotFans, initializeModes, saveActiveMode, restoreMode, recordLed, applyLed, ensureProfiles, syncProfile, selectProfile, modeLed } = require('./lib/modes');
 
 const MOCK = process.argv.includes('--mock') || process.env.LC_MOCK === '1';
@@ -34,7 +36,7 @@ let lastDiag = 0;
 function diag(snap) {
   const now = Date.now(); if (now - lastDiag < 3000) return; lastDiag = now;
   try {
-    const fs = require('fs'); const file = path.join(app.getPath('userData'), 'diag.log');
+    const file = path.join(app.getPath('userData'), 'diag.log');
     try { if (fs.statSync(file).size > 1e6) fs.renameSync(file, file + '.old'); } catch {}
     const r = (v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
     const fans = snap.fans.filter((f) => f.controllable).map((f) => ({
@@ -71,7 +73,7 @@ function createWindow() {
 }
 
 async function runShots(dir) {
-  const fs = require('fs'); fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true });
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const errs = global.__errs;
   win.show(); await wait(process.env.LC_TEST ? 14000 : 3500);
@@ -313,6 +315,39 @@ function registerIpc() {
       send('config', cfg);
       send('rgb', rgb.list());
     }
+    return result;
+  });
+  // Export / import des profils (modes + profils de lighting) pour échanger les réglages entre PC.
+  let pendingImport = null;
+  ipcMain.handle('profiles:export', async () => {
+    const cfg = store.get(); initializeModes(cfg); ensureProfiles(cfg);
+    const r = await dialog.showSaveDialog(win, { title: 'Exporter les profils', defaultPath: 'light-fan-control-profils.json', filters: [{ name: 'Profils Light/Fan Control', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    try { fs.writeFileSync(r.filePath, JSON.stringify(profileIo.exportProfiles(cfg, app.getVersion()), null, 2)); }
+    catch (e) { return { error: `Écriture impossible : ${e.message}` }; }
+    return { path: r.filePath, modes: cfg.modes.length, ledProfiles: cfg.ledProfiles.length };
+  });
+  ipcMain.handle('profiles:import:pick', async () => {
+    pendingImport = null;
+    const r = await dialog.showOpenDialog(win, { title: 'Importer des profils', properties: ['openFile'], filters: [{ name: 'Profils Light/Fan Control', extensions: ['json'] }] });
+    if (r.canceled || !r.filePaths?.length) return { canceled: true };
+    try {
+      if (fs.statSync(r.filePaths[0]).size > profileIo.MAX_BYTES) return { error: 'Le fichier est trop volumineux.' };
+      const cfg = store.get(); initializeModes(cfg); ensureProfiles(cfg);
+      pendingImport = profileIo.parseProfiles(fs.readFileSync(r.filePaths[0], 'utf8'));
+      return { preview: profileIo.previewImport(cfg, pendingImport) };
+    } catch (e) { return { error: e instanceof profileIo.ProfileFileError ? e.message : `Lecture impossible : ${e.message}` }; }
+  });
+  change('profiles:import:apply', async (_e, { strategy }) => {
+    if (!pendingImport) return { error: 'Aucun fichier à importer.' };
+    const cfg = store.get(); initializeModes(cfg); ensureProfiles(cfg);
+    let result;
+    try { result = profileIo.applyImport(cfg, pendingImport, strategy); } catch (e) { return { error: e.message }; }
+    pendingImport = null;
+    initializeModes(cfg); ensureProfiles(cfg);
+    result.failed = registerShortcuts(); rebuildTray(); store.save(); send('config', cfg);
+    // Le mode actif vient d'être modifié par le fichier : on réapplique son contenu.
+    if (cfg.activeMode && result.touchedModeIds.includes(cfg.activeMode)) await applyMode(cfg.activeMode);
     return result;
   });
   ipcMain.handle('app:quit', () => { quitting = true; app.quit(); });

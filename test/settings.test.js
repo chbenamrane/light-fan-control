@@ -13,7 +13,7 @@ function setup(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'light-fan-control-test-'));
   const store = new Store(dir);
   t.after(() => { store.flush(); fs.rmSync(dir, { recursive: true, force: true }); });
-  const handlers = new Map(), calls = [], notifications = [];
+  const handlers = new Map(), calls = [], notifications = [], dialogResults = { save: null, open: null };
   const hw = { state: { fans: [{ id: 'cpu', controllable: true }, { id: 'case', controllable: true }] },
     autoFan: (id) => calls.push(['auto', id]), setFan: (id, pct) => calls.push(['fan', id, pct]) };
   const rgb = { devices: [{ deviceId: 0, leds: [{}, {}], modes: [{ name: 'Rainbow' }] }, { deviceId: 1, leds: [{}], modes: [] }],
@@ -22,15 +22,16 @@ function setup(t) {
     off: async (...args) => { calls.push(['off', ...args]); }, list: () => ({ devices: rgb.devices }) };
   const engine = new Engine({ store, hardware: hw, rgb });
   class Notification { static isSupported() { return true; } constructor(n) { this.n = n; } show() { notifications.push(this.n); } }
-  const electron = { app: { requestSingleInstanceLock: () => true, on() {}, whenReady: () => ({ then() {} }) },
-    ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, globalShortcut: { unregisterAll() {}, register: () => true }, Notification };
+  const electron = { app: { getVersion: () => '1.0.8', requestSingleInstanceLock: () => true, on() {}, whenReady: () => ({ then() {} }) },
+    ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+    dialog: { showSaveDialog: async () => dialogResults.save, showOpenDialog: async () => dialogResults.open }, globalShortcut: { unregisterAll() {}, register: () => true }, Notification };
   const source = path.join(__dirname, '..', 'main.js'), localRequire = createRequire(source);
   const context = vm.createContext({ require: (name) => name === 'electron' ? electron : localRequire(name),
     process: { argv: [], env: {}, platform: 'win32' }, console, setTimeout, clearTimeout, __dirname: path.dirname(source),
     fixture: { store, hw, rgb, engine } });
   vm.runInContext(fs.readFileSync(source, 'utf8') + '\n({ store, hw, rgb, engine } = fixture); registerIpc();', context);
   const invoke = (name, value) => handlers.get(name)(null, value);
-  return { store, hw, rgb, engine, calls, notifications, invoke, dir, migrateRadeonFans: vm.runInContext('migrateRadeonFans', context) };
+  return { store, hw, rgb, engine, calls, notifications, dialogResults, invoke, dir, migrateRadeonFans: vm.runInContext('migrateRadeonFans', context) };
 }
 
 test('les modifications du mode actif survivent aux bascules et à la relecture du disque', async (t) => {
@@ -192,4 +193,49 @@ test('3 profils de lighting : bascule et mémorisation par mode', async (t) => {
   await invoke('mode:apply', { id: b.id });
   assert.equal(store.get().activeLedProfile, 'p3');
   assert.equal(store.get().led.color.g, 255);
+});
+
+test('export puis import des profils entre deux PC, avec fusion ou remplacement des doublons', async (t) => {
+  const pc1 = setup(t), pc2 = setup(t);
+  const a = await pc1.invoke('mode:save', { name: 'Travail', shortcut: 'Ctrl+Alt+1', ledKind: 'custom' });
+  await pc1.invoke('mode:apply', { id: a.id });
+  await pc1.invoke('fan:set', { ids: ['cpu'], mode: 'manual', pct: 42 });
+  await pc1.invoke('profile:save', { id: 'p2', name: 'Nuit', shortcut: '' });
+  const file = path.join(pc1.dir, 'export.json');
+  pc1.dialogResults.save = { canceled: false, filePath: file };
+  const exported = await pc1.invoke('profiles:export');
+  assert.equal(exported.error, undefined); assert.equal(exported.modes, 1);
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(data.modes[0].fans.cpu.pct, 42);
+  assert.ok(data.modes[0].curves.length && Array.isArray(data.modes[0].ruleDefinitions));
+
+  // PC 2 : un mode du même nom mais d'un autre id et un autre réglage.
+  const local = await pc2.invoke('mode:save', { name: 'travail', ledKind: 'keep' });
+  pc2.dialogResults.open = { canceled: false, filePaths: [file] };
+  const picked = await pc2.invoke('profiles:import:pick');
+  assert.ok(picked.preview.duplicates >= 1);
+  assert.equal(picked.preview.modes[0].duplicate, true);
+  const res = await pc2.invoke('profiles:import:apply', { strategy: 'replace' });
+  assert.equal(res.updated >= 1, true);
+  const modes = pc2.store.get().modes;
+  assert.equal(modes.length, 1);
+  assert.equal(modes[0].id, local.id);
+  assert.equal(modes[0].fans.cpu.pct, 42);
+  assert.equal(modes[0].shortcut, 'Ctrl+Alt+1');
+  assert.equal(pc2.store.get().ledProfiles.find((p) => p.id === 'p2').name, 'Nuit');
+});
+
+test('un fichier d\'import invalide est refusé sans toucher à la configuration', async (t) => {
+  const { store, invoke, dialogResults, dir } = setup(t);
+  await invoke('mode:save', { name: 'Gaming', ledKind: 'keep' });
+  const before = JSON.stringify(store.get());
+  const bad = path.join(dir, 'bad.json');
+  for (const content of ['pas du json', '{"format":"autre"}', JSON.stringify({ format: 'light-fan-control-profiles', version: 1, modes: [{ id: 'x', name: 'X', fans: { cpu: { mode: 'turbo' } } }] })]) {
+    fs.writeFileSync(bad, content);
+    dialogResults.open = { canceled: false, filePaths: [bad] };
+    const r = await invoke('profiles:import:pick');
+    assert.ok(r.error, content);
+    assert.equal((await invoke('profiles:import:apply', { strategy: 'merge' })).error, 'Aucun fichier à importer.');
+  }
+  assert.equal(JSON.stringify(store.get()), before);
 });
